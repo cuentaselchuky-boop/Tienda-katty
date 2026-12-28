@@ -16,14 +16,15 @@ button,a.b{background:#9b3fd6}article img{width:100%;max-width:260px;border-radi
 <button id="salir">Salir</button><button id="verped"></button>
 <section id="admin" hidden><b>Admin</b><input id="pid" type="hidden"><input id="n" placeholder="Producto"><input id="pr" type="number" placeholder="Precio $"><input id="ex" type="number" placeholder="Cuántos hay"><input id="f" type="file" accept="image/*"><button id="guardar">Guardar producto</button></section>
 <div id="prods"></div>
+<section id="pago" hidden><b>Pendiente: haz tu depósito</b><p id="monto"></p><p>Tarjeta Coppel<br><b>4169 1614 5123 8256</b><br>Mariano Moreno</p><button id="copiar">Copiar número</button><p>Cuando ya hayas depositado, llena esto:</p><input id="titular" placeholder="Nombre de quien depositó"><p>Foto del comprobante (opcional)</p><input id="comp" type="file" accept="image/*"><button id="ya">Ya deposité</button><button id="cancelar">Cancelar compra</button></section>
 <section id="compra" hidden><b>Tu pedido</b><div id="carro"></div><input id="nom" placeholder="Tu nombre"><input id="tel" type="tel" placeholder="Tu teléfono">
 <select id="ent"><option>A domicilio</option><option>Recoger en tienda</option></select>
 <div id="dir"><input id="calle" placeholder="Calle y número"><input id="col" placeholder="Colonia y ciudad"><input id="cp" inputmode="numeric" placeholder="Código postal"></div>
 <button id="comprar">Comprar</button></section>
 <h3 id="tped"></h3><div id="peds"></div>
-<section><b>¿Dudas de tu pedido?</b><a class="b" href="https://wa.me/528113926447">81 1392 6447</a><a class="b" href="https://wa.me/524641326745">464 132 6745</a><a class="b" href="https://wa.me/12144031582">+1 214 403 1582</a></section>
+<section><button id="cont">Contactar a un admin</button><div id="quien" hidden><a class="b" href="https://wa.me/528113926447">Yahir</a><a class="b" href="https://wa.me/524641326745">Mari</a><a class="b" href="https://wa.me/12144031582">Mony</a></div></section>
 </div></main>
-<div id="aviso" hidden><div class="caja"><h3>Pedidos pendientes</h3><div id="nuevos"></div><button id="ir">Ver pedidos</button><button id="omitir">Omitir</button></div></div>
+<div id="aviso" hidden><div class="caja"><h3>Comprobantes en espera</h3><div id="nuevos"></div><button id="ir">Ver pedidos</button><button id="omitir">Omitir</button></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -46,18 +47,18 @@ const el=(t,x,p)=>{const e=document.createElement(t);e.textContent=x;p.append(e)
 const di=t=>$('msg').textContent=t;
 const cred=()=>[$('em').value.trim(),$('pw').value];
 $('entrar').onclick=()=>auth.signInWithEmailAndPassword(...cred()).catch(()=>di('Correo o contraseña incorrectos.'));
-$('crear').onclick=()=>auth.createUserWithEmailAndPassword(...cred()).then(c=>ADMINS.includes(c.user.email)&&c.user.sendEmailVerification()).catch(()=>di('No se pudo crear. Revisa el correo y usa 6 letras o más.'));
+$('crear').onclick=()=>auth.createUserWithEmailAndPassword(...cred()).catch(e=>di(e.code==='auth/email-already-in-use'?'Ese correo ya está registrado. Pon tu contraseña y toca Entrar.':'No se pudo crear. Revisa el correo y usa 6 letras o más.'));
 $('olvide').onclick=()=>auth.sendPasswordResetEmail(cred()[0]).then(()=>di('Revisa tu correo.')).catch(()=>di('Escribe tu correo arriba.'));
 $('salir').onclick=()=>auth.signOut().then(()=>location.reload());
 auth.onAuthStateChanged(u=>{subs.forEach(s=>s());subs=[];$('login').hidden=!!u;$('app').hidden=!u;if(!u)return;
-const esAd=ADMINS.includes(u.email);admin=esAd&&u.emailVerified;
-di(esAd&&!admin?'Para ser admin, abre el enlace que te llegó al correo (revisa spam) y vuelve a entrar.':'');
+const esAd=ADMINS.includes(u.email);admin=esAd;try{pend=JSON.parse(localStorage.getItem('pago_'+u.uid))}catch(e){pend=null}if(admin)pend=null;verPago();
+di('');
 $('admin').hidden=!admin;$('verped').textContent=admin?'Ver pedidos':'Mi historial';$('tped').textContent=admin?'Pedidos':'Mis compras';
 const fallo=()=>di('No se pudo cargar. Vuelve a abrir la página.');
 subs.push(db.collection('productos').onSnapshot(s=>{prods=s.docs.map(d=>({...d.data(),id:d.id}));pintar()},fallo));
 const q=db.collection('pedidos');
 subs.push((admin?q:q.where('uid','==',u.uid)).onSnapshot(s=>pedidos(s.docs.map(d=>({...d.data(),id:d.id}))),fallo))});
-function pintar(){$('prods').textContent='';for(const p of prods){const a=el('article','',$('prods'));if(p.foto)el('img','',a).src=p.foto;el('p',p.n+' · $'+p.pr+' · hay '+p.ex,a);
+function pintar(){$('prods').textContent='';for(const p of prods){const a=el('article','',$('prods'));if(p.foto)el('img','',a).src=p.foto;el('h3',p.n,a);el('p','Disponibles: '+p.ex,a);el('p','Precio: $'+p.pr,a);
 if(admin){el('button','Editar',a).onclick=()=>{$('pid').value=p.id;$('n').value=p.n;$('pr').value=p.pr;$('ex').value=p.ex;$('admin').scrollIntoView()}}
 else if(p.ex>0)el('button','Agregar',a).onclick=()=>{carro[p.id]=Math.min((carro[p.id]||0)+1,p.ex);verCarro()}}verCarro()}
 const lineas=()=>prods.filter(p=>carro[p.id]).map(p=>({n:p.n,pr:p.pr,c:carro[p.id],id:p.id}));
@@ -66,17 +67,29 @@ $('ent').onchange=()=>$('dir').hidden=$('ent').value!=='A domicilio';
 $('comprar').onclick=async()=>{const v=i=>$(i).value.trim(),dom=!$('dir').hidden,l=lineas(),total=l.reduce((s,x)=>s+x.pr*x.c,0);
 if(!v('nom')||v('tel').length<10||(dom&&(!v('calle')||!v('col')||!v('cp'))))return alert('Llena nombre, teléfono'+(dom?' y dirección.':'.'));
 if(!confirm('¿Aceptas comprar '+l.map(x=>x.c+' x '+x.n).join(', ')+' por $'+total+'?'))return;
-try{await db.collection('pedidos').add({uid:auth.currentUser.uid,correo:auth.currentUser.email,nom:v('nom'),tel:v('tel'),entrega:v('ent'),dir:dom?v('calle')+', '+v('col')+', CP '+v('cp'):'',items:l,total,estado:'Pendiente',motivo:'',fecha:Date.now()});carro={};verCarro();alert('Pedido enviado.')}catch(e){alert('No se pudo enviar. Intenta otra vez.')}};
-const texto=p=>new Date(p.fecha).toLocaleString('es-MX')+' · '+p.nom+' · '+p.items.map(x=>x.c+' x '+x.n).join(', ')+' · $'+p.total+' · '+p.entrega+(p.dir?': '+p.dir:'');
+pend={uid:auth.currentUser.uid,correo:auth.currentUser.email,nom:v('nom'),tel:v('tel'),entrega:v('ent'),dir:dom?v('calle')+', '+v('col')+', CP '+v('cp'):'',items:l,total,estado:'Pendiente',motivo:'',};try{localStorage.setItem('pago_'+pend.uid,JSON.stringify(pend))}catch(e){}
+carro={};verCarro();verPago();$('pago').scrollIntoView()};
+let pend=null;
+function verPago(){$('pago').hidden=!pend;if(pend)$('monto').textContent='Deposita $'+pend.total}
+function quitar(){try{localStorage.removeItem('pago_'+pend.uid)}catch(e){}pend=null;['titular','comp'].forEach(i=>$(i).value='');verPago()}
+$('cancelar').onclick=()=>{if(confirm('¿Cancelar esta compra? Si ya depositaste, no la canceles.'))quitar()};
+$('ya').onclick=async()=>{const titular=$('titular').value.trim();if(!titular)return alert('Pon el nombre de quien depositó.');
+$('ya').disabled=true;
+try{const d={...pend,titular,fecha:Date.now()};if($('comp').files[0])d.comp=await foto($('comp').files[0],900);
+await db.collection('pedidos').add(d);quitar();alert('Listo. Tu comprobante está en espera.')}catch(e){alert('No se pudo enviar. Intenta otra vez.')}
+$('ya').disabled=false};
+const texto=p=>new Date(p.fecha).toLocaleString('es-MX')+' · '+p.nom+' · '+p.items.map(x=>x.c+' x '+x.n).join(', ')+' · $'+p.total+' · '+p.entrega+(p.dir?': '+p.dir:'')+(p.titular?' · Depositó: '+p.titular:'');
 function pedidos(l){l.sort((a,b)=>b.fecha-a.fecha);$('peds').textContent='';
-l.forEach((p,i)=>{const a=el('article','',$('peds'));el('p','#'+(l.length-i)+' · '+texto(p),a);el('b',p.estado+(p.motivo?': '+p.motivo:''),a);
+l.forEach((p,i)=>{const a=el('article','',$('peds'));el('p','#'+(l.length-i)+' · '+texto(p),a);el('b',(p.estado==='Pendiente'&&p.titular?'Comprobante en espera':p.estado)+(p.motivo?': '+p.motivo:''),a);if(p.comp){const g=el('img','',a);g.src=p.comp;g.style.display='block';g.style.margin='8px auto'}
 if(!admin)return;const t=el('a','Mensaje al cliente '+p.tel,a);t.className='b';t.href='sms:'+p.tel.replace(/[^\d+]/g,'');
-const s=el('select','',a);['Pendiente','Tomado','En proceso','Rechazado'].forEach(o=>el('option',o,s));s.value=p.estado;
+const s=el('select','',a);['Pendiente','Depósito recibido','Tomado','En proceso','Rechazado'].forEach(o=>el('option',o,s));s.value=p.estado;
 s.onchange=()=>{const motivo=s.value==='Rechazado'?prompt('¿Por qué se rechaza?')||'':'';db.doc('pedidos/'+p.id).update({estado:s.value,motivo}).catch(()=>alert('No se guardó.'))}});
 const pen=l.filter(p=>p.estado==='Pendiente');if(admin&&!avisado&&pen.length){avisado=true;$('nuevos').textContent='';pen.forEach(p=>el('article',texto(p),$('nuevos')));$('aviso').hidden=false}}
+$('cont').onclick=()=>$('quien').hidden=!$('quien').hidden;
+$('copiar').onclick=()=>navigator.clipboard.writeText('4169161451238256').then(()=>$('copiar').textContent='Copiado').catch(()=>alert('Copia el número a mano.'));
 $('omitir').onclick=()=>$('aviso').hidden=true;
 $('verped').onclick=()=>$('tped').scrollIntoView();$('ir').onclick=()=>{$('aviso').hidden=true;$('tped').scrollIntoView()};
-const foto=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,500/i.width,500/i.height),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.75))};i.onerror=no;i.src=URL.createObjectURL(f)});
+const foto=(f,m=500)=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,m/i.width,m/i.height),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.75))};i.onerror=no;i.src=URL.createObjectURL(f)});
 $('guardar').onclick=async()=>{if(!$('n').value||!$('pr').value||!$('ex').value)return alert('Faltan datos.');
 try{const d={n:$('n').value,pr:+$('pr').value,ex:+$('ex').value};if($('f').files[0])d.foto=await foto($('f').files[0]);
 const c=db.collection('productos');await($('pid').value?c.doc($('pid').value):c.doc()).set(d,{merge:true});['pid','n','pr','ex','f'].forEach(i=>$(i).value='')}catch(e){alert('No se guardó.')}};
