@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel Hierbería Katy</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--hoja:#1f4a38;--fondo:#eef2ec;--papel:#fff;--tinta:#17251d;--vela:#e8a427;--rojo:#a8322a}
+*{box-sizing:border-box}body{margin:0;font:18px "Segoe UI",sans-serif;background:var(--fondo);color:var(--tinta)}
+header{background:var(--hoja);color:#fff;padding:12px 20px;border-bottom:6px solid var(--vela)}
+h1{margin:0;font:700 26px Georgia,serif}main{max-width:1000px;margin:auto;padding:16px}
+nav button{margin:0 4px 8px 0}
+input,select,button{font:inherit;padding:10px;border:2px solid var(--hoja);border-radius:6px;background:var(--papel);color:var(--tinta)}
+button{cursor:pointer;background:var(--hoja);color:#fff}button.no{background:var(--rojo);border-color:var(--rojo)}
+button.on{background:var(--vela);border-color:var(--vela);color:var(--tinta)}
+table{width:100%;border-collapse:collapse;background:var(--papel);margin:12px 0}td,th{padding:8px;border-bottom:1px solid #cdd8cf;text-align:left}
+td input{width:100px}.total{font:700 52px Georgia,serif}.scroll{overflow-x:auto}
+#etiquetas{display:none}[hidden]{display:none!important}
+@media print{header,main,#entrada{display:none!important}body{background:#fff}#etiquetas{display:block;width:48mm;text-align:center;font-size:13px}
+#etiquetas div{page-break-inside:avoid;padding:3mm 0;border-bottom:1px dashed #000}#etiquetas img{width:30mm;margin:auto;display:block}@page{margin:0}}
+</style></head><body>
+<header><h1>Hierbería y Esotéricos Katy</h1></header>
+<main id="entrada"><p id="pista">Cargando… (se necesita internet)</p>
+<input id="correo" type="email" value="hierberiayesotericoskatty@gmail.com" style="width:100%;max-width:420px"> <input id="clave" type="password" placeholder="Contraseña"> <button id="btnEntrar">Entrar</button></main>
+<main id="app" hidden>
+<nav>Atiende: <select id="quien"><option>Yahir</option><option>Mari</option><option>Mony</option></select> <button data-v="venta">Vender</button><button data-v="prod">Productos</button><button data-v="caja">Caja</button><button data-v="pedidos">Pedidos web</button><button class="no" id="btnSalir">Cerrar sesión</button></nav>
+
+<section id="venta">
+<input id="scan" placeholder="Escanea el QR aquí" style="width:100%">
+<div class="scroll"><table id="carrito"></table></div>
+<div class="total" id="total"></div>
+<p>Paga con $ <input id="pago" type="number" min="0" step="0.5" oninput="cambio()"> <b id="cambio"></b></p>
+<button onclick="cobrar()">Confirmar venta</button> <button class="no" onclick="cancelar()">Cancelar compra</button>
+</section>
+
+<section id="prod">
+<p><input id="nom" placeholder="Nombre (ej. Veladora)"> <input id="cant" type="number" min="0" placeholder="Cantidad"> <input id="pre" type="number" min="0" step="0.5" placeholder="Precio"> <button onclick="agregar()">Registrar producto</button></p>
+<div class="scroll"><table id="lista"></table></div>
+<button onclick="respaldo()">Guardar respaldo</button>
+</section>
+
+<section id="caja">
+<p><input id="motivo" placeholder="¿Por qué abres la caja?" style="width:60%"> <button onclick="abrirManual()">Anotar apertura</button></p>
+<h2 id="conteo"></h2><div class="scroll"><table id="registro"></table></div>
+</section>
+
+<section id="pedidos"><p>Aquí saldrán los pedidos de la web. Se conecta al final.</p></section>
+</main>
+<div id="etiquetas"></div>
+<script>
+const $=id=>document.getElementById(id);
+let D={prod:[],caja:[]},carrito={},puedeGuardar=true;
+try{const s=localStorage.getItem("katy");if(s)D=JSON.parse(s)}catch(e){puedeGuardar=false;alert("No pude leer lo guardado. No registres nada y avísale a Claude.")}
+function guardar(){if(!puedeGuardar)return;try{localStorage.setItem("katy",JSON.stringify(D))}catch(e){alert("No se pudo guardar")}}
+const $$=n=>"$"+n.toFixed(2);
+const limpio=t=>String(t).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const buscar=c=>D.prod.find(p=>p.cod===c);
+function ver(v){document.querySelectorAll("section").forEach(s=>s.hidden=s.id!==v);
+ document.querySelectorAll("[data-v]").forEach(b=>b.className=b.dataset.v===v?"on":"");pintar();if(v==="venta")$("scan").focus()}
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>ver(b.dataset.v));
+
+function agregar(){const n=$("nom").value.trim(),c=Number($("cant").value),p=Number($("pre").value);
+ if(!n||$("cant").value===""||$("pre").value===""||!Number.isInteger(c)||c<0||p<0)return alert("Llena nombre, cantidad y precio");
+ D.prod.push({cod:String(Date.now()).slice(-9),nom:n,cant:c,pre:p});guardar();$("nom").value=$("cant").value=$("pre").value="";pintar()}
+function cambiar(cod,campo,v){const n=Number(v);if(v===""||n<0||(campo==="cant"&&!Number.isInteger(n))){alert("Número no válido");return pintar()}
+ buscar(cod)[campo]=n;guardar();pintar()}
+function borrar(cod){const b=event.target;if(b.textContent!=="¿Seguro?"){b.textContent="¿Seguro?";return}
+ D.prod=D.prod.filter(p=>p.cod!==cod);delete carrito[cod];guardar();pintar()}
+function imprimir(cod){const p=buscar(cod),n=parseInt(prompt("¿Cuántas etiquetas?","1"),10);if(!(n>0))return;
+ if(typeof QRCode==="undefined")return alert("Falta internet para crear el QR");
+ const t=document.createElement("div");new QRCode(t,{text:p.cod,width:240,height:240});
+ const img=t.querySelector("canvas").toDataURL();
+ $("etiquetas").innerHTML=('<div><img src="'+img+'">'+limpio(p.nom)+"<br><b>"+$$(p.pre)+"</b></div>").repeat(Math.min(n,200));
+ setTimeout(()=>print(),300)}
+
+$("scan").onkeydown=e=>{if(e.key!=="Enter")return;const c=$("scan").value.trim();$("scan").value="";const p=buscar(c);
+ if(!p)return alert("Ese código no está registrado");
+ if((carrito[c]||0)>=p.cant)return alert("Ya no hay más de "+p.nom);
+ carrito[c]=(carrito[c]||0)+1;pintar()};
+function quitar(c){if(--carrito[c]<=0)delete carrito[c];pintar();$("scan").focus()}
+const suma=()=>Object.entries(carrito).reduce((s,[c,n])=>s+Math.round(buscar(c).pre*100)*n,0)/100;
+function cambio(){const v=$("pago").value,d=Math.round((Number(v)-suma())*100)/100;
+ $("cambio").textContent=v===""?"":d<0?"Faltan "+$$(-d):"Cambio: "+$$(d)}
+function anotar(motivo){D.caja.unshift({f:new Date().toLocaleString("es-MX"),q:$("quien").value,m:motivo});guardar()}
+function cobrar(){const t=suma();if(!Object.keys(carrito).length)return alert("No hay productos");
+ if($("pago").value===""||Number($("pago").value)<t)return alert("Falta dinero");
+ if(Object.entries(carrito).some(([c,n])=>n>buscar(c).cant))return alert("No alcanzan las existencias");
+ const det=Object.entries(carrito).map(([c,n])=>{const p=buscar(c);p.cant-=n;return n+" "+p.nom}).join(", ");
+ const d=Number($("pago").value)-t;anotar("Venta "+$$(t)+": "+det);alert("Venta lista. Cambio: "+$$(d));cancelar()}
+function cancelar(){carrito={};$("pago").value="";pintar();$("scan").focus()}
+function abrirManual(){const m=$("motivo").value.trim();if(!m)return alert("Escribe el motivo");anotar(m);$("motivo").value="";pintar()}
+function respaldo(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({prod:D.prod,caja:D.caja})]));a.download="respaldo-katy.json";a.click()}
+
+function pintar(){
+ $("carrito").innerHTML="<tr><th>Producto<th>Cant.<th>Importe<th></tr>"+Object.entries(carrito).map(([c,n])=>{const p=buscar(c);
+  return `<tr><td>${limpio(p.nom)}<td>${n}<td>${$$(p.pre*n)}<td><button class="no" onclick="quitar('${c}')">Quitar 1</button>`}).join("");
+ $("total").textContent="Total "+$$(suma());cambio();
+ $("lista").innerHTML="<tr><th>Producto<th>Hay<th>Precio<th></tr>"+D.prod.map(p=>
+  `<tr><td>${limpio(p.nom)}<td><input type="number" value="${p.cant}" onchange="cambiar('${p.cod}','cant',this.value)"><td><input type="number" value="${p.pre}" onchange="cambiar('${p.cod}','pre',this.value)"><td><button onclick="imprimir('${p.cod}')">Imprimir QR</button> <button class="no" onclick="borrar('${p.cod}')">Borrar</button>`).join("");
+ $("conteo").textContent="Aperturas anotadas: "+D.caja.length;
+ $("registro").innerHTML="<tr><th>Cuándo<th>Quién<th>Por qué</tr>"+D.caja.map(r=>`<tr><td>${limpio(r.f)}<td>${limpio(r.q)}<td>${limpio(r.m)}`).join("")}
+</script><script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+const auth=getAuth(initializeApp({apiKey:"AIzaSyD0V3XlYOBrkYbYad1Ih2X3K3Y14C7Hurk",authDomain:"hierberia-katty.firebaseapp.com",projectId:"hierberia-katty",storageBucket:"hierberia-katty.firebasestorage.app",messagingSenderId:"652421857790",appId:"1:652421857790:web:be4cf65f855bb3c4cac0af"}));
+const id=x=>document.getElementById(x), PANEL="hierberiayesotericoskatty@gmail.com";
+onAuthStateChanged(auth,u=>{
+ if(u&&u.email!==PANEL){signOut(auth);alert("Ese correo no es del panel");return}
+ id("entrada").hidden=!!u;id("app").hidden=!u;
+ if(u)ver("venta");else id("pista").textContent="Entra con el correo del panel."});
+async function entrar(){try{await signInWithEmailAndPassword(auth,id("correo").value.trim(),id("clave").value);id("clave").value=""}
+ catch(e){alert("No se pudo entrar. Revisa correo, contraseña e internet. ("+e.code+")")}}
+id("btnEntrar").onclick=entrar;id("clave").onkeydown=e=>{if(e.key==="Enter")entrar()};
+id("btnSalir").onclick=()=>signOut(auth);
+</script></body></html>
