@@ -16,6 +16,7 @@ td input{width:100px}.total{font:700 52px Georgia,serif}.scroll{overflow-x:auto}
 #etiquetas{display:none}[hidden]{display:none!important}
 @media print{header,main,#entrada{display:none!important}body{background:#fff}#etiquetas{display:block;width:48mm;text-align:center;font-size:13px}
 #etiquetas div{page-break-inside:avoid;padding:3mm 0;border-bottom:1px dashed #000}#etiquetas img{width:30mm;margin:auto;display:block}@page{margin:0}}
+img.mini{width:56px;height:56px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px}
 </style></head><body>
 <header><h1>Hierbería y Esotéricos Katy</h1></header>
 <main id="entrada"><p id="pista">Cargando… (se necesita internet)</p>
@@ -32,7 +33,7 @@ td input{width:100px}.total{font:700 52px Georgia,serif}.scroll{overflow-x:auto}
 </section>
 
 <section id="prod">
-<p><input id="nom" placeholder="Nombre (ej. Veladora)"> <input id="cant" type="number" min="0" placeholder="Cantidad"> <input id="pre" type="number" min="0" step="0.5" placeholder="Precio"> <button onclick="agregar()">Registrar producto</button></p>
+<p><input id="nom" placeholder="Nombre (ej. Veladora)"> <input id="cant" type="number" min="0" placeholder="Cantidad"> <input id="pre" type="number" min="0" step="0.5" placeholder="Precio"> <label>Imagen: <input id="foto" type="file" accept="image/*"></label> <button onclick="agregar()">Registrar producto</button></p>
 <div class="scroll"><table id="lista"></table></div>
 <button onclick="respaldo()">Guardar respaldo</button>
 </section>
@@ -49,7 +50,7 @@ td input{width:100px}.total{font:700 52px Georgia,serif}.scroll{overflow-x:auto}
 const $=id=>document.getElementById(id);
 let D={prod:[],caja:[]},carrito={},puedeGuardar=true;
 try{const s=localStorage.getItem("katy");if(s)D=JSON.parse(s)}catch(e){puedeGuardar=false;alert("No pude leer lo guardado. No registres nada y avísale a Claude.")}
-function guardar(){if(!puedeGuardar)return;try{localStorage.setItem("katy",JSON.stringify(D))}catch(e){alert("No se pudo guardar")}}
+function guardar(){if(!puedeGuardar)return;try{localStorage.setItem("katy",JSON.stringify(D));return true}catch(e){alert("No se pudo guardar (puede estar lleno)")}}
 const $$=n=>"$"+n.toFixed(2);
 const limpio=t=>String(t).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
 const buscar=c=>D.prod.find(p=>p.cod===c);
@@ -57,9 +58,15 @@ function ver(v){document.querySelectorAll("section").forEach(s=>s.hidden=s.id!==
  document.querySelectorAll("[data-v]").forEach(b=>b.className=b.dataset.v===v?"on":"");pintar();if(v==="venta")$("scan").focus()}
 document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>ver(b.dataset.v));
 
-function agregar(){const n=$("nom").value.trim(),c=Number($("cant").value),p=Number($("pre").value);
+function achicar(archivo){return new Promise(ok=>{if(!archivo)return ok("");const i=new Image();
+ i.onload=()=>{const k=Math.min(1,300/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL("image/jpeg",.7))};
+ i.onerror=()=>{alert("No pude abrir esa imagen");ok("")};i.src=URL.createObjectURL(archivo)})}
+const mini=p=>p.img?'<img class="mini" src="'+limpio(p.img)+'" alt="">':"";
+async function ponerFoto(cod,entrada){const img=await achicar(entrada.files[0]);if(!img)return;const p=buscar(cod),antes=p.img;p.img=img;if(!guardar())p.img=antes;pintar()}
+async function agregar(){const n=$("nom").value.trim(),c=Number($("cant").value),p=Number($("pre").value);
  if(!n||$("cant").value===""||$("pre").value===""||!Number.isInteger(c)||c<0||p<0)return alert("Llena nombre, cantidad y precio");
- D.prod.push({cod:String(Date.now()).slice(-9),nom:n,cant:c,pre:p});guardar();$("nom").value=$("cant").value=$("pre").value="";pintar()}
+ const img=await achicar($("foto").files[0]);D.prod.push({cod:String(Date.now()).slice(-9),nom:n,cant:c,pre:p,img});if(!guardar()){D.prod.pop();return}$("nom").value=$("cant").value=$("pre").value=$("foto").value="";pintar()}
 function cambiar(cod,campo,v){const n=Number(v);if(v===""||n<0||(campo==="cant"&&!Number.isInteger(n))){alert("Número no válido");return pintar()}
  buscar(cod)[campo]=n;guardar();pintar()}
 function borrar(cod){const b=event.target;if(b.textContent!=="¿Seguro?"){b.textContent="¿Seguro?";return}
@@ -91,10 +98,10 @@ function respaldo(){const a=document.createElement("a");a.href=URL.createObjectU
 
 function pintar(){
  $("carrito").innerHTML="<tr><th>Producto<th>Cant.<th>Importe<th></tr>"+Object.entries(carrito).map(([c,n])=>{const p=buscar(c);
-  return `<tr><td>${limpio(p.nom)}<td>${n}<td>${$$(p.pre*n)}<td><button class="no" onclick="quitar('${c}')">Quitar 1</button>`}).join("");
+  return `<tr><td>${mini(p)}${limpio(p.nom)}<td>${n}<td>${$$(p.pre*n)}<td><button class="no" onclick="quitar('${c}')">Quitar 1</button>`}).join("");
  $("total").textContent="Total "+$$(suma());cambio();
  $("lista").innerHTML="<tr><th>Producto<th>Hay<th>Precio<th></tr>"+D.prod.map(p=>
-  `<tr><td>${limpio(p.nom)}<td><input type="number" value="${p.cant}" onchange="cambiar('${p.cod}','cant',this.value)"><td><input type="number" value="${p.pre}" onchange="cambiar('${p.cod}','pre',this.value)"><td><button onclick="imprimir('${p.cod}')">Imprimir QR</button> <button class="no" onclick="borrar('${p.cod}')">Borrar</button>`).join("");
+  `<tr><td>${mini(p)}${limpio(p.nom)}<td><input type="number" value="${p.cant}" onchange="cambiar('${p.cod}','cant',this.value)"><td><input type="number" value="${p.pre}" onchange="cambiar('${p.cod}','pre',this.value)"><td><button onclick="imprimir('${p.cod}')">Imprimir QR</button> <label>Imagen: <input type="file" accept="image/*" style="width:220px" onchange="ponerFoto('${p.cod}',this)"></label> <button class="no" onclick="borrar('${p.cod}')">Borrar</button>`).join("");
  $("conteo").textContent="Aperturas anotadas: "+D.caja.length;
  $("registro").innerHTML="<tr><th>Cuándo<th>Quién<th>Por qué</tr>"+D.caja.map(r=>`<tr><td>${limpio(r.f)}<td>${limpio(r.q)}<td>${limpio(r.m)}`).join("")}
 </script><script type="module">
